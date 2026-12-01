@@ -8,8 +8,11 @@
   R.pct = (v, d = 2) => (v == null || isNaN(v) ? '—' : (v * 100).toFixed(d) + '%');
   R.el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
   R.svgIcon = (inner) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.innerHTML = inner; return s; };
-  const num = (R.num = (v) => { let s = String(v == null ? '' : v).trim(); if (!s || s === '-' || /확인|미정|없음/.test(s)) return null; s = s.replace(/[,\s원%]/g, ''); let m = 1; if (/천$/.test(s)) { m = 1e3; s = s.slice(0, -1); } else if (/만$/.test(s)) { m = 1e4; s = s.slice(0, -1); } const n = parseFloat(s); return isNaN(n) ? null : n * m; });
+  const num = (R.num = (v) => { let s = String(v == null ? '' : v).trim(); if (!s || s === '-' || /확인|미정|없음/.test(s)) return null; s = s.replace(/[,\s원%₩]/g, ''); let m = 1; if (/천$/.test(s)) { m = 1e3; s = s.slice(0, -1); } else if (/만$/.test(s)) { m = 1e4; s = s.slice(0, -1); } const n = parseFloat(s); return isNaN(n) ? null : n * m; });
   const ymd = (R.ymd = (v) => { const m = String(v || '').match(/(\d{2,4})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})/); if (!m) return null; let y = +m[1]; if (y < 100) y += 2000; const mo = +m[2], d = +m[3]; if (mo < 1 || mo > 12 || d < 1 || d > 31) return null; return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`; });
+  /* 구글 시트 게시 CSV는 날짜가 '11/4'처럼 연도 없이 나올 수 있어요 → 위에서부터 순서대로 읽으며 연도를 붙임 */
+  R.dateSeq = (y0) => { let y = y0, lm = null; return (v) => { const full = ymd(v); if (full) { y = +full.slice(0, 4); lm = +full.slice(5, 7); return full; } const m = String(v || '').trim().match(/^(\d{1,2})\s*[\/.]\s*(\d{1,2})\.?$/); if (!m || !y) return null; const mo = +m[1], d = +m[2]; if (mo < 1 || mo > 12 || d < 1 || d > 31) return null; if (lm != null && mo < lm - 3) y++; lm = mo; return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`; }; };
+  R.firstYear = (grid, from) => { for (const r of grid.slice(from, from + 80)) for (const c of r) { const d = ymd(c); if (d) return +d.slice(0, 4); } return new Date().getFullYear(); };
   const ym = (R.ym = (d) => d.slice(0, 7));
   R.ml = (m) => +m.slice(5, 7) + '월';
   R.mdot = (m) => m.slice(0, 4) + '. ' + m.slice(5, 7);
@@ -43,11 +46,12 @@
     const col = (test) => { for (let j = Math.max(c0, 0); j < c1; j++) if (test(h[j])) return j; return -1; };
     const P = { wr: col((c) => c === '작성 일자'), pub: col((c) => c === '발행 일자'), title: col((c) => c === '콘텐츠 내용'), reach: col((c) => c === '도달수'), likes: col((c) => c === '좋아요'), comments: col((c) => c === '댓글' || c === '댓글수'), shares: col((c) => c === '공유'), saves: col((c) => c === '저장'), views: col((c) => c === '조회수'), impr: col((c) => c === '노출수'), vv: col((c) => c.startsWith('조회수(') && !c.includes('누적')) };
     const follow = [], posts = [];
+    const y0 = R.firstYear(grid, hi + 1), sP = R.dateSeq(y0), sW = R.dateSeq(y0);
     for (const r of grid.slice(hi + 1)) {
       const d = iD >= 0 ? ymd(r[iD]) : null, t = iT >= 0 ? num(r[iT]) : null;
       if (d && t != null && d <= TODAY) follow.push({ date: d, follow: iF >= 0 ? num(r[iF]) || 0 : 0, unfollow: iU >= 0 ? num(r[iU]) || 0 : 0, followers: t });
       if (c0 >= 0 && P.pub >= 0) {
-        const pd = R.fixPub(ymd(r[P.pub]), P.wr >= 0 ? ymd(r[P.wr]) : null), title = clean(r[P.title]);
+        const pd = R.fixPub(sP(r[P.pub]), P.wr >= 0 ? sW(r[P.wr]) : null), title = clean(r[P.title]);
         if (pd && title) {
           const g = (k) => (P[k] >= 0 ? num(r[P[k]]) : null);
           const o = { date: pd, month: ym(pd), type: title, views: g('views') ?? g('impr') ?? g('vv'), reach: g('reach'), likes: g('likes'), comments: g('comments'), shares: g('shares'), saves: g('saves') };
@@ -72,9 +76,9 @@
     const h = grid[hi].map(clean);
     const col = (t) => h.findIndex((c, j) => j >= pick.j && j < c1 && t(c));
     const P = { wr: col((c) => c === '작성 일자'), pub: col((c) => c === '발행 일자'), title: col((c) => /제목|콘텐츠 내용/.test(c)), feed: col((c) => c.startsWith('피드')), views: col((c) => c === '조회수'), viewers: col((c) => c.startsWith('순 시청')), inter: col((c) => c === '총 인터랙션'), likes: col((c) => c === '좋아요'), comments: col((c) => c === '댓글') };
-    const out = [];
+    const out = []; const y0 = R.firstYear(grid, hi + 1), sP = R.dateSeq(y0), sW = R.dateSeq(y0);
     for (const r of grid.slice(hi + 1)) {
-      const pd = R.fixPub(ymd(r[P.pub]), P.wr >= 0 ? ymd(r[P.wr]) : null), title = clean(r[P.title]);
+      const pd = R.fixPub(sP(r[P.pub]), P.wr >= 0 ? sW(r[P.wr]) : null), title = clean(r[P.title]);
       if (!pd || !title) continue;
       const g = (k) => (P[k] >= 0 ? num(r[P[k]]) : null);
       out.push({ date: pd, month: ym(pd), name: title, views: g('views'), feed: g('feed'), viewers: g('viewers'), inter: g('inter') ?? ((g('likes') || 0) + (g('comments') || 0)), likes: g('likes'), comments: g('comments') });
