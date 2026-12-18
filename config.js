@@ -6,7 +6,7 @@
      형식 '쉼표로 구분된 값(.csv)'으로 게시한 주소를 따옴표 안에 붙여 넣으세요.
      비워 둔 칸은 data 폴더의 저장본(2026-12-01 기준)을 씁니다.
 
-     content  : '1. 채널 운영 - 콘텐츠 성과 분석 (raw data)' 탭
+     content  : '1. 채널 운영 - 콘텐츠 성과 분석 (raw data) 26년도' 탭
                 → 인스타그램 콘텐츠 · 팔로워 · 유튜브 쇼츠
      meta2026 : '2. 메타 광고 보고서_2026' 탭
                 → 2026년 메타 광고 (2025년 이전 월별 보고서 탭은 저장본 사용)
@@ -22,8 +22,8 @@ window.PLANTUDE = {
   asof: '2026-12-01',
   metaYear: 2026,            // meta2026 탭의 연도
   sheet: {
-    content: '',
-    meta2026: '',
-    report: '',
+    content: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vS96AZY-syIOMJjXKUtWYL5uXuoGh778gJ_kPpGB0gHRyPBkYLPEodnb4AH3yiwv32abOLTtQd-zU3R/pub?single=true&output=csv&gid=97208686',
+    meta2026: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vS96AZY-syIOMJjXKUtWYL5uXuoGh778gJ_kPpGB0gHRyPBkYLPEodnb4AH3yiwv32abOLTtQd-zU3R/pub?single=true&output=csv&gid=2105842100',
+    report: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vS96AZY-syIOMJjXKUtWYL5uXuoGh778gJ_kPpGB0gHRyPBkYLPEodnb4AH3yiwv32abOLTtQd-zU3R/pub?single=true&output=csv&gid=920261218',
   },
 };
