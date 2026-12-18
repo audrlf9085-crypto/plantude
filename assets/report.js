@@ -102,7 +102,8 @@
       const [s, cls] = p.empty ? ['기록 없음', 'st-flat'] : statusOf(p.items); h.append(t, el('span', 'pill ' + cls, s)); c.appendChild(h);
       if (p.sub) c.appendChild(el('p', 'sub', p.sub));
       if (p.empty) { c.appendChild(el('div', 'empty', p.empty)); if (p.items.length) c.appendChild(insightCols(p.items)); }
-      else { if (p.metrics && p.metrics.length) c.appendChild(metricTable(p.metrics)); c.appendChild(insightCols(p.items)); }
+      else { if (p.metrics && p.metrics.length) c.appendChild(metricTable(p.metrics)); if (p.extra) c.appendChild(p.extra); c.appendChild(insightCols(p.items)); }
+      if (p.empty && p.extra) c.appendChild(p.extra);
       grid.appendChild(c);
     });
     const foot = el('p', 'rep-foot', '자동 분석: 시트 수치로 전월·최근 3개월 평균과 비교해 ±10% 이상 변한 지표, 눈에 띄는 콘텐츠·캠페인을 골라 적어요. 담당자 코멘트: 구글 시트 \'월간 성과보고\' 탭에 적은 내용이 맨 위에 붙어요.');

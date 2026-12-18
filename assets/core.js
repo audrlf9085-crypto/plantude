@@ -262,3 +262,44 @@
       .on('mousemove', (e, r) => R.showTip(box, t, cx(r), yL(r.bar || 0), R.mdot(r.m), o.tip(r))).on('mouseleave', () => (t.style.display = 'none'));
   };
 })();
+
+/* ---------- 게시물 링크 · 썸네일 ---------- */
+(function () {
+  const R = window.SR; const { clean } = R;
+  /* '대시보드 링크' 탭: 업로드 일자 | 콘텐츠 명 | 콘텐츠 항목 | URL */
+  R.parseLinks = function (grid) {
+    const hi = grid.findIndex((r) => r.map(clean).includes('URL')); if (hi < 0) return [];
+    const h = grid[hi].map(clean); const I = { d: h.findIndex((c) => /일자|날짜/.test(c)), n: h.findIndex((c) => /콘텐츠\s*명|제목/.test(c)), u: h.indexOf('URL') };
+    return grid.slice(hi + 1).map((r) => {
+      const url = clean(r[I.u]), m = String(r[I.d] || '').match(/(\d{1,2})\s*[\/.\-월]\s*(\d{1,2})/);
+      if (!/^https?:/.test(url) || !m) return null;
+      return { md: String(+m[1]).padStart(2, '0') + '-' + String(+m[2]).padStart(2, '0'), name: clean(r[I.n]), url, kind: /youtu/.test(url) ? 'yt' : /instagram/.test(url) ? 'ig' : 'etc' };
+    }).filter(Boolean);
+  };
+  const nz = (s) => String(s || '').replace(/^영상\s*\|\s*/, '').replace(/[^0-9A-Za-z가-힣]/g, '').toLowerCase();
+  const bi = (s) => { const o = new Set(); for (let i = 0; i < s.length - 1; i++) o.add(s.slice(i, i + 2)); if (s.length === 1) o.add(s); return o; };
+  const sim = (a, b) => { a = nz(a); b = nz(b); if (!a || !b) return 0; if (a === b || a.includes(b) || b.includes(a)) return 1; const A = bi(a), B = bi(b); let k = 0; A.forEach((x) => B.has(x) && k++); return (2 * k) / (A.size + B.size); };
+  const shift = (d, n) => { const t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(5, 10); };
+  /* 같은 날짜(±2일) 중 제목이 가장 비슷한 링크를 붙임 (링크 탭에는 연도가 없어서 제목으로 구분) */
+  R.attachLinks = function (items, links, nameOf) {
+    items.forEach((p) => {
+      if (p.link) return; let best = null, bs = 0;
+      for (let k = 0; k <= 2 && !best; k++) for (const n of k ? [k, -k] : [0]) {
+        const md = shift(p.date, n);
+        links.filter((l) => l.md === md).forEach((l) => { const s = sim(nameOf(p), l.name); if (s > bs) { bs = s; best = l; } });
+        if (best && bs >= 0.45) break; if (bs < 0.45) best = null;
+      }
+      if (best) p.link = best.url;
+    });
+  };
+  R.igCode = (u) => { const m = String(u || '').match(/instagram\.com\/(?:p|reel|reels|tv)\/([A-Za-z0-9_-]+)/); return m ? m[1] : null; };
+  R.ytId = (u) => { const m = String(u || '').match(/(?:shorts\/|youtu\.be\/|[?&]v=)([A-Za-z0-9_-]{6,})/); return m ? m[1] : null; };
+  /* 인스타그램 공식 임베드를 썸네일 칸에 맞춰 잘라 보여줌 (계정 헤더 아래 이미지 부분) */
+  R.igEmbed = function (url) {
+    const f = document.createElement('iframe');
+    f.src = `https://www.instagram.com/p/${R.igCode(url)}/embed/`; f.loading = 'lazy'; f.tabIndex = -1; f.setAttribute('scrolling', 'no'); f.setAttribute('aria-hidden', 'true'); f.className = 'ig-embed';
+    const fit = () => { const w = f.parentElement ? f.parentElement.clientWidth : 0; if (w) f.style.transform = `scale(${w / 328})`; };
+    requestAnimationFrame(fit); if (window.ResizeObserver) { const ro = new ResizeObserver(fit); requestAnimationFrame(() => f.parentElement && ro.observe(f.parentElement)); }
+    return f;
+  };
+})();

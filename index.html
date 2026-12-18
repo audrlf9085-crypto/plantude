@@ -80,6 +80,11 @@
           <div class="top5 home-top"></div>
         </div>
       </div>
+      <div class="card">
+        <div class="card-h"><h2 class="mg-title">이번 달 발행 콘텐츠</h2><a class="more" href="#content">전체 보기 ›</a></div>
+        <p class="sub">고른 기간의 마지막 달 · 누르면 인스타그램·유튜브 게시물로 이동해요</p>
+        <div class="gal home-month"></div>
+      </div>
       <div class="grid g3">
         <div class="card"><h2>콘텐츠 구분별 성과</h2><p class="sub">콘텐츠당 평균 조회수 · 괄호는 참여율(ER) · 광고 집행 = 같은 소재로 메타 광고를 돌린 게시물</p><div class="mini type-bars"></div></div>
         <div class="card"><div class="card-h"><h2>메타 광고 요약</h2><a class="more" href="#ads">자세히 ›</a></div><p class="sub">캠페인 시작일 기준 · CPC = 지출 ÷ 클릭</p><div class="stat3 ad-mini-stats"></div><div class="mini ad-mini-bars"></div></div>
@@ -131,6 +136,7 @@
     <!-- 네이버 -->
     <section class="page" id="naver" hidden>
       <div class="card-h"><div class="seg br-seg" role="group" aria-label="지점"></div><p class="note na-note"></p></div>
+      <div class="plinks na-links"></div>
       <div class="kpis k4 place-kpis"></div>
       <div class="grid g2">
         <div class="card"><h2>월별 플레이스 유입</h2><p class="sub">스마트플레이스 '플레이스 유입(방문)' · 지점별</p><div class="legend lg-place"></div><div class="chart" id="c-place"></div></div>
@@ -205,7 +211,7 @@
   const D = { posts: [], follow: [], yt: [], ads: [], plan: [], place: [], sa: [], thumbs: {}, months: [] };
   const problems = [];
   const live = Object.values(S0).filter(Boolean).length;
-  Promise.allSettled([csv('content', 'data/content.csv'), fetch('data/plan.csv').then((r) => r.text()).then((t) => d3.csvParseRows(t)), csv('meta2026', 'data/meta2026.csv'), fetch('data/meta_hist.csv').then((r) => r.text()).then((t) => d3.csvParseRows(t)), js('data/place.json'), js('data/searchads.json'), js('data/thumbs.json'), csv('report', 'data/report.csv')]).then((res) => {
+  Promise.allSettled([csv('content', 'data/content.csv'), fetch('data/plan.csv').then((r) => r.text()).then((t) => d3.csvParseRows(t)), csv('meta2026', 'data/meta2026.csv'), fetch('data/meta_hist.csv').then((r) => r.text()).then((t) => d3.csvParseRows(t)), js('data/place.json'), js('data/searchads.json'), js('data/thumbs.json'), csv('report', 'data/report.csv'), csv('links', 'data/links.csv')]).then((res) => {
     const get = (i, name, fn) => { if (res[i].status !== 'fulfilled') { problems.push(name + '을(를) 불러오지 못했어요'); return null; } try { return fn(res[i].value); } catch (e) { problems.push(name + ': ' + e.message); return null; } };
     const c = get(0, '콘텐츠 성과 탭', SR.parseContent) || { follow: [], posts: [] };
     D.yt = get(0, '유튜브', SR.parseYouTube) || [];
@@ -215,6 +221,8 @@
     D.ads = [...ah.filter((a) => a.start < `${CFG.metaYear || 2026}-01-01`), ...a26].sort((a, b) => (a.start < b.start ? -1 : 1));
     D.notes = res[7].status === 'fulfilled' ? (() => { try { return SR.parseReportNotes(res[7].value); } catch (e) { problems.push('월간 성과보고 탭: ' + e.message); return []; } })() : [];
     if (S0.report && res[7].status !== 'fulfilled') problems.push('월간 성과보고 탭을 불러오지 못했어요');
+    D.links = res[8].status === 'fulfilled' ? (() => { try { return SR.parseLinks(res[8].value); } catch (e) { return []; } })() : [];
+    if (S0.links && res[8].status !== 'fulfilled') problems.push('대시보드 링크 탭을 불러오지 못했어요');
     D.place = (res[4].value || []); D.sa = (res[5].value || []); D.thumbs = (res[6].value || {}).thumbs || {};
     D.follow = c.follow.sort((a, b) => (a.date < b.date ? -1 : 1));
     const used = new Set(); const norm = (s) => s.replace(/[\s①-⑩]/g, '');
@@ -225,6 +233,8 @@
       const key = m && m.thumb ? m.thumb : null;
       return { ...p, name: p.type, ptype: m && m.type ? m.type : p.type, thumb: key ? D.thumbs[key] || null : null, er: p.reach ? p.inter / p.reach : null };
     }).sort((a, b) => (a.date < b.date ? -1 : 1));
+    SR.attachLinks(D.posts, D.links.filter((l) => l.kind === 'ig'), (p) => p.name);
+    SR.attachLinks(D.yt, D.links.filter((l) => l.kind === 'yt'), (y) => y.name);
     const ms = new Set([...D.posts.map((p) => p.month), ...D.follow.map((f) => ym(f.date)), ...D.ads.map((a) => a.month), ...D.yt.map((y) => y.month), ...D.place.map((p) => p.ym), ...D.sa.map((s) => s.ym)]);
     D.months = SR.fillMonths([...ms].filter((m) => m && m <= new Date().toISOString().slice(0, 7)).sort());
     init();
@@ -324,8 +334,24 @@
   const dd = (a, b) => (new Date(a) - new Date(b)) / 864e5;
   const boosted = (p) => { if (p._b !== undefined) return p._b; const n = nz(p.name); p._b = n.length >= 3 && D.ads.some((a) => { const d = dd(a.start, p.date); if (d < -3 || d > 14) return false; const m = nz(a.name); const k = Math.min(5, n.length, m.length); return m.includes(n.slice(0, k)) || n.includes(m.slice(0, k)); }); return p._b; };
   const typeOf = (p) => { const t = SR.typeOf(p); if (t === '이벤트' || /이벤트|EVENT/i.test(p.name)) return '이벤트'; if (boosted(p)) return '광고 집행'; return t === '기타' ? '일반 게시물' : t; };
-  function thumbEl(p) { const th = el('div', 'thumb'); const ph = () => th.prepend(el('div', 'ph', p.name)); if (p.thumb) { const im = el('img'); im.src = p.thumb; im.alt = p.name; im.loading = 'lazy'; im.onerror = () => { im.remove(); ph(); }; th.appendChild(im); } else ph(); return th; }
-  function postCard(p, rank) { const a = el('div', 'post'); const th = thumbEl(p); if (rank) th.appendChild(el('span', 'rank', rank)); if (p.has) th.appendChild(el('span', 'badge', '▶ ' + kor(p.views))); a.append(th, el('b', null, p.name), el('small', null, ddot(p.date).slice(5) + ' · ' + typeOf(p))); return a; }
+  const IG_HOME = CFG.instagram || 'https://www.instagram.com/plantude.official/';
+  const hrefOf = (p) => p.link || IG_HOME;
+  function thumbEl(p) {
+    const th = el('div', 'thumb'); const ph = () => th.prepend(el('div', 'ph', p.name));
+    if (p.thumb) { const im = el('img'); im.src = p.thumb; im.alt = p.name; im.loading = 'lazy'; im.onerror = () => { im.remove(); ph(); }; th.appendChild(im); }
+    else if (p.link && SR.igCode(p.link)) { ph(); th.appendChild(SR.igEmbed(p.link)); }
+    else ph();
+    return th;
+  }
+  function postCard(p, rank) { const a = el('a', 'post'); a.href = hrefOf(p); a.target = '_blank'; a.rel = 'noopener'; a.title = (p.link ? '인스타그램에서 보기 · ' : '인스타그램 계정으로 이동 · ') + p.name; const th = thumbEl(p); if (rank) th.appendChild(el('span', 'rank', rank)); if (p.has) th.appendChild(el('span', 'badge', '▶ ' + kor(p.views))); a.append(th, el('b', null, p.name), el('small', null, ddot(p.date).slice(5) + ' · ' + typeOf(p))); return a; }
+  function monthGallery(box, m, opt = {}) {
+    const ps = D.posts.filter((p) => p.month === m).sort((a, b) => (a.date < b.date ? -1 : 1));
+    box.replaceChildren(...(ps.length ? ps.map((p) => postCard(p)) : [el('div', 'empty', `${ml(m)}에 발행한 콘텐츠가 없어요`)]));
+    if (opt.yt) { const ys = D.yt.filter((y) => y.month === m); ys.forEach((y) => { const a = el('a', 'post'); a.href = y.link || CFG.youtube || 'https://www.youtube.com/@plantude'; a.target = '_blank'; a.rel = 'noopener'; const th = el('div', 'thumb'); th.appendChild(el('div', 'ph', y.name)); const id = SR.ytId(y.link); if (id) { const im = el('img'); im.src = `https://i.ytimg.com/vi/${id}/hqdefault.jpg`; im.alt = y.name; im.loading = 'lazy'; im.onerror = () => im.remove(); th.appendChild(im); } th.appendChild(el('span', 'badge yt', '▶ ' + kor(y.views))); a.append(th, el('b', null, y.name), el('small', null, ddot(y.date).slice(5) + ' · 유튜브 쇼츠')); box.appendChild(a); }); }
+  }
+  const PLQ = { 용산: '플랜튜드 아이파크몰 용산점', 코엑스: '플랜튜드 스타필드코엑스점', 고덕: '플랜튜드 고덕점' };
+  const placeLink = (b) => (CFG.places || {})[b] || `https://map.naver.com/p/search/${encodeURIComponent(PLQ[b] || '플랜튜드 ' + b)}`;
+  function placeLinks(box) { box.replaceChildren(...BR.map((b) => { const a = el('a', 'plink', b + '점 플레이스 ↗'); a.href = placeLink(b); a.target = '_blank'; a.rel = 'noopener'; a.style.setProperty('--c', BC[b]); return a; })); }
   function heroImgs() { const box = document.querySelector('.hero-imgs'); const w = D.posts.filter((p) => p.thumb); const top = w.filter((p) => inR(p.month) && p.has).sort((a, b) => (b.views || 0) - (a.views || 0)).slice(0, 3); const pick = top.length >= 3 ? top : w.slice().sort((a, b) => (b.views || 0) - (a.views || 0)).slice(0, 3); box.replaceChildren(...pick.map((p, i) => { const im = el('img'); im.src = p.thumb; im.alt = ''; im.style.setProperty('--rot', [-6, 3, -2][i] + 'deg'); return im; })); }
 
   /* ---------- 대시보드 ---------- */
@@ -351,6 +377,8 @@
     SR.lineChart(document.getElementById('c-chan'), ms, chans.map((c) => ({ name: c.name, c: c.c, vals: ms.map((m) => c.f((x) => x === m) || null) })), { f: kor });
     const top = D.posts.filter((p) => inR(p.month) && p.has).sort((a, b) => (b.views || 0) - (a.views || 0)).slice(0, 5);
     document.querySelector('.home-top').replaceChildren(...(top.length ? top.map((p, i) => postCard(p, i + 1)) : [el('div', 'empty', '고른 기간에 성과가 기록된 콘텐츠가 없어요')]));
+    document.querySelector('.mg-title').textContent = `${S.to.slice(0, 4)}년 ${ml(S.to)} 발행 콘텐츠`;
+    monthGallery(document.querySelector('.home-month'), S.to, { yt: true });
     const groups = d3.groups(D.posts.filter((p) => inR(p.month) && p.has), typeOf);
     bars(document.querySelector('.type-bars'), groups.map(([k, v]) => { const avg = d3.mean(v, (p) => p.views || 0), r = d3.sum(v, (p) => p.reach || 0); return { k, v: avg, label: `${kor(avg)} (${pct(r ? d3.sum(v, (p) => p.inter) / r : null, 1)}) · ${v.length}건` }; }).sort((a, b) => b.v - a.v));
     document.querySelector('.ad-mini-stats').replaceChildren(...[['지출', ac.n ? kor(ac.spend) : '—'], ['클릭', ac.n ? fmt(ac.clicks) + '회' : '—'], ['CPC', ac.cpc ? won(ac.cpc) : '—']].map(([k, v]) => { const d = el('div'); d.append(el('small', null, k), el('b', null, v)); return d; }));
@@ -359,6 +387,7 @@
     document.querySelectorAll('.ad-mini-bars .mrow').forEach((r) => (r.style.gridTemplateColumns = 'minmax(0,1.4fr) minmax(0,1fr) auto'));
     const pr = BR.map((b) => { const a = PA(inR, b), p = prevRange() ? PA(inP, b) : null; return { k: b, v: a.visit || 0, label: a.visit == null ? '기록 없음' : fmt(a.visit) + (p && p.visit ? ` (${a.visit >= p.visit ? '▲' : '▼'}${Math.abs((a.visit / p.visit - 1) * 100).toFixed(0)}%)` : '') }; });
     bars(document.querySelector('.place-mini'), pr, (i, r) => BC[r.k]);
+    document.querySelectorAll('.place-mini .mrow').forEach((row, i) => { const a = el('a', 'mrow mlink'); a.href = placeLink(BR[i]); a.target = '_blank'; a.rel = 'noopener'; a.title = BR[i] + '점 네이버 플레이스 열기'; a.append(...row.childNodes); row.replaceWith(a); });
   }
 
   /* ---------- 콘텐츠 ---------- */
@@ -380,7 +409,7 @@
     const tb = document.querySelector('.t-posts tbody'); const mx = d3.max(ps, (p) => p.views || 0) || 1; const n = (x) => (x == null ? '—' : fmt(x));
     if (!ps.length) { const tr = el('tr'); const td = el('td', 'na', '고른 기간에 콘텐츠가 없어요'); td.colSpan = 10; td.style.textAlign = 'center'; tr.appendChild(td); tb.replaceChildren(tr); }
     else tb.replaceChildren(...ps.map((p) => {
-      const tr = el('tr'); const t = el('td', 'w'); const w = el('div', 'tt'); if (p.thumb) { const im = el('img'); im.src = p.thumb; im.alt = ''; im.loading = 'lazy'; w.appendChild(im); } else w.appendChild(el('span', 'tph')); w.appendChild(el('span', null, p.name)); t.appendChild(w);
+      const tr = el('tr'); const t = el('td', 'w'); const w = el('div', 'tt'); if (p.thumb) { const im = el('img'); im.src = p.thumb; im.alt = ''; im.loading = 'lazy'; w.appendChild(im); } else w.appendChild(el('span', 'tph')); const nl = el('a', 'tl', p.name); nl.href = hrefOf(p); nl.target = '_blank'; nl.rel = 'noopener'; w.appendChild(nl); t.appendChild(w);
       const ty = el('td', 'l wide-col'); ty.appendChild(el('span', 'tag', typeOf(p)));
       const v = el('td'); if (p.views != null) { const cb = el('span', 'cb'); const i = el('i'); i.style.width = Math.max(2, (p.views / mx) * 56) + 'px'; cb.append(i, el('span', null, fmt(p.views))); v.appendChild(cb); } else { v.textContent = '—'; v.className = 'na'; }
       tr.append(t, ty, el('td', 'l', ddot(p.date)), v, el('td', null, n(p.reach)), el('td', 'wide-col', n(p.likes)), el('td', 'wide-col', n(p.saves)), el('td', 'wide-col', n(p.shares)), el('td', null, p.has ? fmt(p.inter) : '—'), el('td', null, pct(p.er)));
@@ -390,7 +419,7 @@
     SR.combo(document.getElementById('c-yt'), ms.map((m) => { const a = YA((x) => x === m); return { m, a, bar: a.n ? a.views : null, line: a.n || null }; }), { bc: C.yt, lc: C.ad, right: true, rf: (v) => fmt(v), empty: '고른 기간에 쇼츠 기록이 없어요', tip: (r) => [[C.yt, '조회수', fmt(r.a.views)], [C.ad, '발행', r.a.n + '건'], [null, '좋아요', fmt(r.a.likes)]] });
     const ys = D.yt.filter((y) => inR(y.month)).sort((a, b) => (b.views || 0) - (a.views || 0));
     const yb = document.querySelector('.t-yt tbody');
-    yb.replaceChildren(...(ys.length ? ys.map((y) => { const tr = el('tr'); tr.append(el('td', 'w', y.name), el('td', 'l', ddot(y.date).slice(2)), el('td', null, n(y.views)), el('td', 'wide-col', n(y.feed)), el('td', null, n(y.likes))); return tr; }) : [(() => { const tr = el('tr'); const td = el('td', 'na', '고른 기간에 쇼츠가 없어요'); td.colSpan = 5; td.style.textAlign = 'center'; tr.appendChild(td); return tr; })()]));
+    yb.replaceChildren(...(ys.length ? ys.map((y) => { const tr = el('tr'); const yn = el('td', 'w'); const ya = el('a', 'tl', y.name); ya.href = y.link || 'https://www.youtube.com/@plantude'; ya.target = '_blank'; ya.rel = 'noopener'; yn.appendChild(ya); tr.append(yn, el('td', 'l', ddot(y.date).slice(2)), el('td', null, n(y.views)), el('td', 'wide-col', n(y.feed)), el('td', null, n(y.likes))); return tr; }) : [(() => { const tr = el('tr'); const td = el('td', 'na', '고른 기간에 쇼츠가 없어요'); td.colSpan = 5; td.style.textAlign = 'center'; tr.appendChild(td); return tr; })()]));
   }
 
   /* ---------- 팔로워 ---------- */
@@ -458,6 +487,7 @@
   function drawNaver() {
     const br = S.br, c = PA(inR, br), p = prevRange() ? PA(inP, br) : null;
     const pr = D.place.map((x) => x.ym).sort(), sr = D.sa.map((x) => x.ym).sort();
+    placeLinks(document.querySelector('.na-links'));
     document.querySelector('.na-note').textContent = `스마트플레이스 ${mdot(pr[0])}–${mdot(pr[pr.length - 1])} · 검색광고 ${mdot(sr[0])}–${mdot(sr[sr.length - 1])} 기록`;
     kpiCards(document.querySelector('.place-kpis'), [
       { label: '플레이스 유입', small: br === '전체' ? '3개 지점 합' : br + '점', icon: 'pin', value: c.visit, prev: p ? p.visit : null, fmt, spark: series((t) => PA(t, br).visit), c: C.place },
@@ -684,6 +714,8 @@
       proj.items = it; P.push(proj);
     }
 
+    { const ig = P.find((x) => x.name === '인스타그램'); if (ig && !ig.empty) { const g = el('div', 'gal gal-sm'); monthGallery(g, m, { yt: true }); ig.extra = g; }
+      const pl = P.find((x) => x.name === '네이버 플레이스'); if (pl) { const g = el('div', 'plinks'); placeLinks(g); pl.extra = g; } }
     REP = SR.renderReport({ root: document.getElementById('report'), month: m, months: D.months, notes: D.notes, projects: P, title: (mm) => `플랜튜드 ${mm.slice(0, 4)}년 ${ml(mm)} 성과 보고`, onMonth: (v) => { S.rm = v; drawReport(); } });
   }
   /* ---------- 다운로드 ---------- */
