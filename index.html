@@ -11,6 +11,7 @@
 <script src="assets/d3.v7.min.js"></script>
 <script src="config.js"></script>
 <script src="assets/core.js"></script>
+<script src="assets/report.js"></script>
 <style>
   :root { --accent: #3e8e5a; --accent2: #c9a227; --accent3: #1f4d32; --soft: #eef5f0; --on: #dcebe1; --hero1: #f1f7f3; --hero2: #cfe5d6; }
   .tag.t-인지도 { background: #e8f1fb; color: #2f6db2; } .tag.t-트래픽 { background: #fbf3dc; color: #8a6a0c; } .tag.t-참여 { background: #f6e8f1; color: #8e3a6c; }
@@ -41,6 +42,7 @@
       <a href="#followers" data-page="followers"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6"/><path d="M19 8v6M16 11h6"/></svg>팔로워</a>
       <a href="#ads" data-page="ads"><svg viewBox="0 0 24 24"><path d="M3 11v2a2 2 0 0 0 2 2h2l5 4V5L7 9H5a2 2 0 0 0-2 2z"/><path d="M16 8a5 5 0 0 1 0 8"/></svg>메타 광고</a>
       <a href="#naver" data-page="naver"><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>네이버 플레이스</a>
+      <a href="#report" data-page="report"><svg viewBox="0 0 24 24"><path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>월간 성과보고</a>
     </nav>
     <div class="side-foot"><span class="src-state">불러오는 중…</span></div>
   </aside>
@@ -151,6 +153,9 @@
         <div class="shots"></div>
       </div>
     </section>
+
+    <!-- 월간 성과보고 -->
+    <section class="page rep" id="report" hidden></section>
   </main>
 </div>
 
@@ -200,7 +205,7 @@
   const D = { posts: [], follow: [], yt: [], ads: [], plan: [], place: [], sa: [], thumbs: {}, months: [] };
   const problems = [];
   const live = Object.values(S0).filter(Boolean).length;
-  Promise.allSettled([csv('content', 'data/content.csv'), fetch('data/plan.csv').then((r) => r.text()).then((t) => d3.csvParseRows(t)), csv('meta2026', 'data/meta2026.csv'), fetch('data/meta_hist.csv').then((r) => r.text()).then((t) => d3.csvParseRows(t)), js('data/place.json'), js('data/searchads.json'), js('data/thumbs.json')]).then((res) => {
+  Promise.allSettled([csv('content', 'data/content.csv'), fetch('data/plan.csv').then((r) => r.text()).then((t) => d3.csvParseRows(t)), csv('meta2026', 'data/meta2026.csv'), fetch('data/meta_hist.csv').then((r) => r.text()).then((t) => d3.csvParseRows(t)), js('data/place.json'), js('data/searchads.json'), js('data/thumbs.json'), csv('report', 'data/report.csv')]).then((res) => {
     const get = (i, name, fn) => { if (res[i].status !== 'fulfilled') { problems.push(name + '을(를) 불러오지 못했어요'); return null; } try { return fn(res[i].value); } catch (e) { problems.push(name + ': ' + e.message); return null; } };
     const c = get(0, '콘텐츠 성과 탭', SR.parseContent) || { follow: [], posts: [] };
     D.yt = get(0, '유튜브', SR.parseYouTube) || [];
@@ -208,6 +213,8 @@
     const a26 = get(2, '메타 광고 2026 탭', (g) => parseMeta2026(g, CFG.metaYear || 2026)) || [];
     const ah = get(3, '메타 광고 저장본', parseMetaHist) || [];
     D.ads = [...ah.filter((a) => a.start < `${CFG.metaYear || 2026}-01-01`), ...a26].sort((a, b) => (a.start < b.start ? -1 : 1));
+    D.notes = res[7].status === 'fulfilled' ? (() => { try { return SR.parseReportNotes(res[7].value); } catch (e) { problems.push('월간 성과보고 탭: ' + e.message); return []; } })() : [];
+    if (S0.report && res[7].status !== 'fulfilled') problems.push('월간 성과보고 탭을 불러오지 못했어요');
     D.place = (res[4].value || []); D.sa = (res[5].value || []); D.thumbs = (res[6].value || {}).thumbs || {};
     D.follow = c.follow.sort((a, b) => (a.date < b.date ? -1 : 1));
     const used = new Set(); const norm = (s) => s.replace(/[\s①-⑩]/g, '');
@@ -224,7 +231,7 @@
   });
 
   /* ---------- 상태 ---------- */
-  const S = { page: 'home', from: null, to: null, sort: 'views', asort: 'clicks', br: '전체', shotBr: '용산', shotM: null };
+  const S = { page: 'home', rm: null, from: null, to: null, sort: 'views', asort: 'clicks', br: '전체', shotBr: '용산', shotM: null };
   const monthsIn = () => D.months.filter((m) => m >= S.from && m <= S.to);
   const inR = (m) => m >= S.from && m <= S.to;
   const prevRange = () => { const i0 = D.months.indexOf(S.from), i1 = D.months.indexOf(S.to), n = i1 - i0 + 1; return i0 - n >= 0 ? [D.months[i0 - n], D.months[i0 - 1]] : null; };
@@ -262,10 +269,12 @@
   }
   function route() {
     const p = location.hash.slice(1);
-    S.page = ['home', 'content', 'followers', 'ads', 'naver'].includes(p) ? p : 'home';
+    S.page = ['home', 'content', 'followers', 'ads', 'naver', 'report'].includes(p) ? p : 'home';
+    document.querySelector('.range').style.display = S.page === 'report' ? 'none' : '';
+    document.querySelector('.dl').lastChild.textContent = S.page === 'report' ? '보고서 CSV' : '다운로드';
     document.querySelectorAll('.nav a').forEach((a) => (a.dataset.page === S.page ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
     document.querySelectorAll('.page').forEach((s) => (s.hidden = s.id !== S.page));
-    document.querySelector('.h-title').textContent = { home: '플랜튜드 브랜드 통합 대시보드', content: '콘텐츠 성과', followers: '인스타그램 팔로워', ads: '메타 광고 성과', naver: '네이버 플레이스 성과' }[S.page];
+    document.querySelector('.h-title').textContent = { home: '플랜튜드 브랜드 통합 대시보드', content: '콘텐츠 성과', followers: '인스타그램 팔로워', ads: '메타 광고 성과', naver: '네이버 플레이스 성과', report: '월간 성과보고' }[S.page];
     draw();
   }
 
@@ -496,15 +505,200 @@
     fetch('data/place_imgs.json').then((r) => r.json()).then((j) => { SHOTS = j; go(); }).catch(() => document.querySelector('.shots').replaceChildren(el('div', 'empty', '캡처를 불러오지 못했어요')));
   }
 
+  /* ---------- 월간 성과보고 ---------- */
+  let REP = null;
+  const avgOf = (ms, fn) => { const v = ms.map(fn).filter((x) => x != null && !isNaN(x)); return v.length ? d3.mean(v) : null; };
+  const lastOf = (arr) => (arr.length ? arr.sort().pop() : null);
+  function drawReport() {
+    if (!S.rm || !D.months.includes(S.rm)) S.rm = S.to;
+    const m = S.rm, i = D.months.indexOf(m), pm = i > 0 ? D.months[i - 1] : null, p3 = D.months.slice(Math.max(0, i - 3), i);
+    const T = (x) => (mm) => mm === x, t = T(m), tp = pm ? T(pm) : () => false;
+    const { mom, sp, spp } = SR;
+    const mk = () => { const it = []; return [it, (kind, text, score = 0.1) => it.push({ kind, text, score })]; };
+    const P = [];
+
+    /* 인스타그램 */
+    {
+      const [it, add] = mk(); const c = CA(t), p = CA(tp), f = FA(t), fp = FA(tp);
+      const a3 = (k) => avgOf(p3, (mm) => { const a = CA(T(mm)); return a.posts ? a[k] : null; });
+      const ps = D.posts.filter((x) => x.month === m && x.has);
+      const proj = { name: '인스타그램', c: C.ig, alias: /인스타|instagram|팔로워/i, sub: '콘텐츠 성과 · 팔로워' };
+      if (!c.posts && !f.days) proj.empty = `${ml(m)} 인스타그램 기록이 아직 시트에 없어요`, proj.last = lastOf(D.posts.filter((x) => x.has).map((x) => x.month));
+      else {
+        proj.metrics = [
+          { label: '발행 콘텐츠', cur: c.count, prev: p.count, avg: avgOf(p3, (mm) => CA(T(mm)).count || null), f: (v) => Math.round(v) + '건' },
+          { label: '조회수', cur: c.posts ? c.views : null, prev: p.posts ? p.views : null, avg: a3('views'), f: fmt },
+          { label: '도달', cur: c.posts ? c.reach : null, prev: p.posts ? p.reach : null, avg: a3('reach'), f: fmt },
+          { label: '참여율 (ER)', cur: c.er, prev: p.er, avg: a3('er'), f: (v) => pct(v), rate: true },
+          { label: '신규 팔로워', cur: f.net, prev: fp.net, avg: avgOf(p3, (mm) => FA(T(mm)).net), f: (v) => (v > 0 ? '+' : '') + fmt(Math.round(v)) },
+          { label: '월말 팔로워', cur: f.end, prev: fp.end, avg: null, f: (v) => fmt(v) + '명' },
+        ];
+        const dv = mom(c.posts ? c.views : null, p.posts ? p.views : null);
+        if (dv != null && dv >= 0.1) add('good', `조회수 ${kor(c.views)} — 전월보다 ${sp(dv)} 늘었어요`, dv);
+        if (dv != null && dv <= -0.1) add('issue', `조회수 ${kor(c.views)} — 전월보다 ${sp(dv)} 줄었어요`, -dv);
+        if (c.er != null && p.er != null) { const d = c.er - p.er; if (d >= 0.003) add('good', `참여율 ${pct(c.er)} (전월 대비 ${spp(d)})`, d * 30); if (d <= -0.003) add('issue', `참여율 ${pct(c.er)} (전월 대비 ${spp(d)})`, -d * 30); }
+        if (p.count && c.count < p.count) { add('issue', `발행 수가 ${p.count}건 → ${c.count}건으로 줄었어요`, (p.count - c.count) / p.count); add('todo', `다음 달 발행 일정 선확정 — 최소 전월 수준(${p.count}건) 유지`); }
+        if (ps.length >= 2) {
+          const top = ps.slice().sort((a, b) => (b.views || 0) - (a.views || 0))[0], av = c.views / c.posts;
+          add('good', `최고 조회 콘텐츠 「${top.name}」 ${kor(top.views)}${av ? ` — 이 달 평균의 ${(top.views / av).toFixed(1)}배` : ''}`, av ? Math.min(1, (top.views / av - 1) / 2) : 0.2);
+        }
+        const er3 = ps.filter((x) => x.er != null);
+        if (er3.length >= 3 && c.er) { const low = er3.slice().sort((a, b) => a.er - b.er)[0]; if (low.er < c.er * 0.6) add('todo', boosted(low) ? `「${low.name}」 — 광고로 조회는 높지만 참여율 ${pct(low.er, 1)} — 광고 소재·캡션에 참여 유도(CTA) 추가` : `「${low.name}」 참여율 ${pct(low.er, 1)}로 가장 낮아요 — 첫 장 후킹·캡션 CTA 점검`, 0.3); }
+        const gs = d3.groups(ps, typeOf).filter(([, v]) => v.length >= 2).map(([k, v]) => ({ k, avg: d3.mean(v, (x) => x.views || 0), n: v.length }));
+        if (gs.length >= 2 && c.posts) { const best = gs.sort((a, b) => b.avg - a.avg)[0], all = c.views / c.posts; if (best.avg >= all * 1.3) add('todo', `'${best.k}' 평균 조회 ${kor(best.avg)}로 가장 높아요 → 다음 달 비중 확대 검토`, 0.4); }
+        const er3m = a3('er'); if (c.er != null && er3m != null && c.er < er3m - 0.003) add('todo', `참여율이 최근 3개월 평균(${pct(er3m)})보다 낮아요 — 질문형 캡션·저장 유도 문구 보강`, 0.35);
+        if (f.days) {
+          if (f.net < 0) add('issue', `팔로워 ${fmt(f.net)}명 순감`, 0.6);
+          else if (fp.days && fp.net > 0 && f.net >= fp.net * 1.1) add('good', `신규 팔로워 +${fmt(f.net)}명 (전월 +${fmt(fp.net)}명)`, mom(f.net, fp.net));
+          else if (fp.days && fp.net > 0 && f.net <= fp.net * 0.9) add('issue', `신규 팔로워 +${fmt(f.net)}명 — 전월(+${fmt(fp.net)}명)보다 둔화`, -mom(f.net, fp.net));
+          if (f.follow >= 30 && f.unfollow / f.follow >= 0.6) { add('issue', `팔로우 대비 취소 비율 ${pct(f.unfollow / f.follow, 0)} — 이벤트 유입 후 이탈 의심`, 0.5); add('todo', '이벤트 참여자 대상 후속 콘텐츠(재방문·재참여 유도) 기획', 0.4); }
+        }
+      }
+      proj.items = it; P.push(proj);
+    }
+
+    /* 유튜브 쇼츠 */
+    {
+      const [it, add] = mk(); const y = YA(t), yp = YA(tp);
+      const per = (a) => (a.n ? a.views / a.n : null);
+      const proj = { name: '유튜브 쇼츠', c: C.yt, alias: /유튜브|쇼츠|youtube/i };
+      if (!y.n) {
+        proj.empty = `${ml(m)} 쇼츠 발행 기록이 없어요`; proj.last = lastOf(D.yt.map((x) => x.month));
+        if (yp.n) { proj.empty += ` (전월 ${yp.n}건)`; proj.items = [{ kind: 'issue', text: `쇼츠 발행 중단 (전월 ${yp.n}건 → 0건)`, score: 0.5 }]; }
+      } else {
+        proj.metrics = [
+          { label: '발행', cur: y.n, prev: yp.n || null, avg: avgOf(p3, (mm) => YA(T(mm)).n || null), f: (v) => Math.round(v) + '건' },
+          { label: '조회수', cur: y.views, prev: yp.n ? yp.views : null, avg: avgOf(p3, (mm) => { const a = YA(T(mm)); return a.n ? a.views : null; }), f: fmt },
+          { label: '편당 조회수', cur: per(y), prev: per(yp), avg: avgOf(p3, (mm) => per(YA(T(mm)))), f: (v) => fmt(Math.round(v)) },
+          { label: '좋아요', cur: y.likes, prev: yp.n ? yp.likes : null, avg: null, f: fmt },
+        ];
+        const dv = mom(y.views, yp.n ? yp.views : null);
+        if (dv != null && dv >= 0.1) add('good', `쇼츠 조회수 ${kor(y.views)} — 전월보다 ${sp(dv)}`, dv);
+        if (dv != null && dv <= -0.1) add('issue', `쇼츠 조회수 ${kor(y.views)} — 전월보다 ${sp(dv)}`, -dv);
+        const dp = mom(per(y), per(yp));
+        if (dp != null && dp <= -0.2) add('todo', `편당 조회수 ${sp(dp)} — 첫 1~2초 훅·제목 키워드 재점검`, -dp);
+        const ys = D.yt.filter((x) => x.month === m).sort((a, b) => (b.views || 0) - (a.views || 0));
+        const per3 = avgOf(p3, (mm) => per(YA(T(mm))));
+        if (ys.length && ys[0].views >= Math.max(per(y) * 1.2, per3 || 0)) add('good', `최고 조회 쇼츠 「${ys[0].name}」 ${kor(ys[0].views)}`, 0.2);
+        if (yp.n && y.n < yp.n) add('issue', `발행 ${yp.n}건 → ${y.n}건으로 감소`, 0.3);
+        if (ys.length >= 2 && ys[0].views > (per(y) || 0) * 2) add('todo', `「${ys[0].name}」 포맷을 다음 달 쇼츠에 재활용 검토`, 0.3);
+      }
+      proj.items = proj.items || it; if (!proj.empty) proj.items = it; P.push(proj);
+    }
+
+    /* 메타 광고 */
+    {
+      const [it, add] = mk(); const a = AA(t), ap = AA(tp);
+      const proj = { name: '메타 광고', c: C.ad, alias: /메타|페이스북|facebook|meta|sns 광고/i, sub: '캠페인 시작월 기준' };
+      if (!a.n) {
+        proj.empty = `${ml(m)}에 시작한 캠페인이 없어요`; proj.last = lastOf(D.ads.map((x) => x.month));
+        if (ap.n) proj.items = [{ kind: 'issue', text: `집행 캠페인 없음 (전월 ${ap.n}개)`, score: 0.3 }];
+      } else {
+        const a3 = (k) => avgOf(p3, (mm) => { const x = AA(T(mm)); return x.n ? x[k] : null; });
+        proj.metrics = [
+          { label: '지출', cur: a.spend, prev: ap.n ? ap.spend : null, avg: a3('spend'), f: won },
+          { label: '노출', cur: a.impr, prev: ap.n ? ap.impr : null, avg: a3('impr'), f: fmt },
+          { label: '클릭', cur: a.clicks, prev: ap.n ? ap.clicks : null, avg: a3('clicks'), f: (v) => fmt(Math.round(v)) + '회' },
+          { label: 'CTR', cur: a.ctr, prev: ap.ctr, avg: a3('ctr'), f: (v) => pct(v), rate: true },
+          { label: 'CPC', cur: a.cpc, prev: ap.cpc, avg: a3('cpc'), f: won, lower: true },
+          { label: 'CPM', cur: a.cpm, prev: ap.cpm, avg: a3('cpm'), f: won, lower: true },
+        ];
+        const tShare = (x, tt) => (x.spend ? AA(tt, '트래픽').spend / x.spend : null);
+        const ts = tShare(a, t), tsp = ap.n ? tShare(ap, tp) : null, mixed = ts != null && tsp != null && Math.abs(ts - tsp) >= 0.2;
+        const mixTxt = mixed ? ` — 트래픽 캠페인 비중이 ${pct(tsp, 0)} → ${pct(ts, 0)}로 바뀐 영향이 커요` : '';
+        const dc = mom(a.cpc, ap.cpc);
+        if (dc != null && dc <= -0.1) add('good', `전체 CPC ${won(a.cpc)} — 전월보다 ${sp(-dc)} 낮아졌어요${mixTxt}`, -dc * (mixed ? 0.4 : 1));
+        if (dc != null && dc >= 0.1) add('issue', `전체 CPC ${won(a.cpc)} — 전월보다 ${sp(dc)} 올랐어요${mixTxt}`, Math.min(1.5, dc) * (mixed ? 0.5 : 1));
+        // 목적별 비교: 트래픽은 CPC, 인지도는 CPM
+        const tr = AA(t, '트래픽'), trp = AA(tp, '트래픽'), aw = AA(t, '인지도'), awp = AA(tp, '인지도');
+        const dtc = mom(tr.cpc, trp.cpc);
+        if (dtc != null && dtc <= -0.1) add('good', `트래픽 캠페인 CPC ${won(tr.cpc)} (전월 ${won(trp.cpc)})`, -dtc);
+        if (dtc != null && dtc >= 0.1) add('issue', `트래픽 캠페인 CPC ${won(tr.cpc)} — 전월(${won(trp.cpc)}) 대비 ${sp(dtc)}`, Math.min(1.5, dtc));
+        const dam = mom(aw.cpm, awp.cpm);
+        if (dam != null && dam <= -0.1) add('good', `인지도 캠페인 CPM ${won(aw.cpm)} (전월 ${won(awp.cpm)})`, -dam);
+        if (dam != null && dam >= 0.15) { add('issue', `인지도 캠페인 CPM ${won(aw.cpm)} — 전월 대비 ${sp(dam)}`, dam * 0.7); add('todo', '인지도 노출 단가 상승 → 유사 타깃 확장·게재 위치 자동화 검토', 0.3); }
+        const dk = mom(a.clicks, ap.n ? ap.clicks : null);
+        if (dk != null && dk >= 0.1) add('good', `클릭 ${fmt(a.clicks)}회 (전월 대비 ${sp(dk)})`, dk * 0.8);
+        if (dk != null && dk <= -0.1) add('issue', `클릭 ${fmt(a.clicks)}회 (전월 대비 ${sp(dk)})${mixed && ts < tsp ? ' — 트래픽 캠페인 축소 영향' : ''}`, -dk * 0.8);
+        const ms0 = D.ads.filter((x) => x.month === m);
+        ms0.filter((x) => x.obj === '트래픽' && x.ctr != null && x.impr >= 5000 && x.ctr < 0.005).forEach((x) => { add('issue', `트래픽 캠페인 「${x.name}」 클릭률 ${pct(x.ctr)} — 인지도 캠페인 수준이에요`, 0.9); add('todo', `「${x.name}」 최적화 목표(링크 클릭)·랜딩 URL·시트 입력값 확인`, 0.9); });
+        [['트래픽', 'cpc', (x) => (x.clicks >= 10 ? x.spend / x.clicks : null), 'CPC'], ['인지도', 'cpm', (x) => (x.impr ? (x.spend / x.impr) * 1000 : null), 'CPM']].forEach(([o, , fn, lab]) => {
+          const cs = ms0.filter((x) => x.obj === o).map((x) => ({ ...x, k: fn(x) })).filter((x) => x.k != null).sort((x, y) => x.k - y.k);
+          if (cs.length < 2) return; const best = cs[0], worst = cs[cs.length - 1], av = d3.mean(cs, (x) => x.k);
+          add('good', `${o} 효율 최고 「${best.name}」 ${lab} ${won(best.k)}`, 0.3);
+          if (worst.k >= av * 1.3) { add('issue', `${o} 「${worst.name}」 ${lab} ${won(worst.k)} — ${o} 평균의 ${(worst.k / av).toFixed(1)}배`, 0.4); add('todo', `「${worst.name}」 소재는 문구·썸네일 교체 후 재집행, 예산은 「${best.name}」 쪽으로 재배분 검토`, 0.4); }
+        });
+        if (ap.n && ts != null && tsp != null && ts < tsp - 0.2) add('todo', `클릭 목표가 있다면 트래픽 캠페인 비중 회복 검토 (전월 ${pct(tsp, 0)} → 이번 달 ${pct(ts, 0)})`, 0.5);
+        const noClick = D.ads.filter((x) => x.month === m && x.clicks == null);
+        if (noClick.length) add('todo', `클릭 수가 비어 있는 캠페인 ${noClick.length}개 — 시트 입력 확인`, 0.1);
+      }
+      if (!proj.empty || !proj.items) proj.items = it; P.push(proj);
+    }
+
+    /* 네이버 플레이스 */
+    {
+      const [it, add] = mk(); const c = PA(t), p = PA(tp);
+      const proj = { name: '네이버 플레이스', c: C.place, alias: /플레이스|place|매장|지점/i, sub: '스마트플레이스 · ' + BR.join('·') };
+      if (!c.n) { proj.empty = `${ml(m)} 스마트플레이스 기록이 아직 없어요`; proj.last = lastOf(D.place.map((x) => x.ym)); }
+      else {
+        proj.metrics = [
+          { label: '플레이스 유입 (합)', cur: c.visit, prev: p.visit, avg: avgOf(p3, (mm) => PA(T(mm)).visit), f: fmt },
+          ...BR.map((b) => ({ label: `└ ${b}점`, cur: PA(t, b).visit, prev: PA(tp, b).visit, avg: avgOf(p3, (mm) => PA(T(mm), b).visit), f: fmt })),
+          { label: '리뷰 등록', cur: c.review, prev: p.review, avg: avgOf(p3, (mm) => PA(T(mm)).review), f: (v) => fmt(Math.round(v)) + '회' },
+        ];
+        const dv = mom(c.visit, p.visit);
+        if (dv != null && dv >= 0.1) add('good', `플레이스 유입 ${fmt(c.visit)} — 전월보다 ${sp(dv)}`, dv);
+        if (dv != null && dv <= -0.1) add('issue', `플레이스 유입 ${fmt(c.visit)} — 전월보다 ${sp(dv)}`, -dv);
+        const brs = BR.map((b) => { const x = PA(t, b), y = PA(tp, b); return { b, v: x.visit, d: mom(x.visit, y.visit), rv: x.review, rr: x.visit ? (x.review || 0) / x.visit : null }; }).filter((x) => x.v != null);
+        brs.forEach((x) => { if (x.d != null && x.d >= 0.15) add('good', `${x.b}점 유입 ${sp(x.d)} (${fmt(x.v)})`, x.d * 0.8); if (x.d != null && x.d <= -0.15) add('issue', `${x.b}점 유입 ${sp(x.d)} (${fmt(x.v)})`, -x.d * 0.8); });
+        const worst = brs.filter((x) => x.d != null && x.d <= -0.15).sort((a, b) => a.d - b.d)[0];
+        if (worst) add('todo', `${worst.b}점 유입 회복 — 플레이스광고 키워드·입찰가와 대표 사진·소식 업데이트 점검`, -worst.d);
+        const dr = mom(c.review, p.review);
+        if (dr != null && dr <= -0.2) add('issue', `리뷰 등록 ${fmt(c.review)}회 — 전월보다 ${sp(dr)}`, -dr * 0.6);
+        if (dr != null && dr >= 0.2) add('good', `리뷰 등록 ${fmt(c.review)}회 — 전월보다 ${sp(dr)}`, dr * 0.6);
+        const rrAvg = c.visit ? (c.review || 0) / c.visit : null; const lowR = brs.filter((x) => x.rr != null).sort((a, b) => a.rr - b.rr)[0];
+        if (lowR && rrAvg && lowR.rr < rrAvg * 0.7) add('todo', `${lowR.b}점 리뷰 전환이 가장 낮아요 (유입 1,000당 ${(lowR.rr * 1000).toFixed(1)}건) — 영수증 리뷰 유도 POP·이벤트 검토`, 0.3);
+      }
+      proj.items = it; P.push(proj);
+    }
+
+    /* 네이버 검색광고 */
+    {
+      const [it, add] = mk(); const s = SA(t), sp0 = SA(tp);
+      const proj = { name: '네이버 검색광고', c: '#2f6db2', alias: /검색광고|파워링크|searchad/i, sub: '파워링크 · 플레이스광고' };
+      if (!s.n) { proj.empty = `${ml(m)} 검색광고 기록이 없어요`; proj.last = lastOf(D.sa.map((x) => x.ym)); }
+      else {
+        proj.metrics = [
+          { label: '광고비', cur: s.cost, prev: sp0.n ? sp0.cost : null, avg: avgOf(p3, (mm) => { const x = SA(T(mm)); return x.n ? x.cost : null; }), f: won },
+          { label: '클릭', cur: s.clicks, prev: sp0.n ? sp0.clicks : null, avg: avgOf(p3, (mm) => { const x = SA(T(mm)); return x.n ? x.clicks : null; }), f: fmt },
+          { label: 'CPC', cur: s.cpc, prev: sp0.cpc, avg: avgOf(p3, (mm) => SA(T(mm)).cpc), f: won, lower: true },
+          { label: 'CTR', cur: s.ctr, prev: sp0.ctr, avg: avgOf(p3, (mm) => SA(T(mm)).ctr), f: (v) => pct(v), rate: true },
+        ];
+        const dc = mom(s.cpc, sp0.cpc);
+        if (dc != null && dc <= -0.1) add('good', `CPC ${won(s.cpc)} — 전월보다 ${sp(-dc)} 낮아졌어요`, -dc);
+        if (dc != null && dc >= 0.1) { add('issue', `CPC ${won(s.cpc)} — 전월보다 ${sp(dc)} 올랐어요`, dc); add('todo', '입찰가 상위 키워드 효율 점검 — 전환 낮은 키워드 입찰 하향', 0.3); }
+        const dk = mom(s.clicks, sp0.n ? sp0.clicks : null);
+        if (dk != null && dk >= 0.1) add('good', `클릭 ${fmt(s.clicks)}회 (전월 대비 ${sp(dk)})`, dk * 0.8);
+        if (dk != null && dk <= -0.1) add('issue', `클릭 ${fmt(s.clicks)}회 (전월 대비 ${sp(dk)})`, -dk * 0.8);
+      }
+      proj.items = it; P.push(proj);
+    }
+
+    REP = SR.renderReport({ root: document.getElementById('report'), month: m, months: D.months, notes: D.notes, projects: P, title: (mm) => `플랜튜드 ${mm.slice(0, 4)}년 ${ml(mm)} 성과 보고`, onMonth: (v) => { S.rm = v; drawReport(); } });
+  }
   /* ---------- 다운로드 ---------- */
   function download() {
+    if (S.page === 'report' && REP) return saveCsv([['보고 월', '프로젝트', '구분', '내용', '출처'], ...REP.projects.flatMap((p) => p.items.map((x) => [S.rm, p.name, { good: '주요 성과', issue: '이슈', todo: '개선 필요점' }[x.kind], x.text, x.src === 'manual' ? '담당자 코멘트' + (x.who ? ' · ' + x.who : '') : '자동 분석']))], `플랜튜드_월간성과보고_${S.rm}.csv`);
     const head = ['월', '인스타 콘텐츠', '인스타 조회수', '인스타 도달', '참여수', '참여율', '신규 팔로워', '월말 팔로워', '유튜브 쇼츠 조회수', '메타 광고 지출', '메타 광고 노출', '메타 광고 클릭', '플레이스 유입(3지점)', '리뷰 등록', '네이버 검색광고비'];
     const rows = monthsIn().map((m) => { const t = (x) => x === m; const c = CA(t), f = FA(t), a = AA(t), y = YA(t), p = PA(t), s = SA(t); return [m, c.count, c.views, c.reach, c.inter, c.er == null ? '' : (c.er * 100).toFixed(2) + '%', f.net ?? '', f.end ?? '', y.views || '', a.spend || '', a.impr || '', a.clicks || '', p.visit ?? '', p.review ?? '', s.cost || '']; });
-    const out = '﻿' + [head, ...rows].map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
-    const b = new Blob([out], { type: 'text/csv;charset=utf-8' }); const u = URL.createObjectURL(b);
-    const a = document.createElement('a'); a.href = u; a.download = `플랜튜드_대시보드_${S.from}_${S.to}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 1000);
+    saveCsv([head, ...rows], `플랜튜드_대시보드_${S.from}_${S.to}.csv`);
   }
-  function draw() { if (!S.from) return; heroImgs(); ({ home: drawHome, content: drawContent, followers: drawFollowers, ads: drawAds, naver: drawNaver })[S.page](); }
+  function saveCsv(rows, name) {
+    const out = '\ufeff' + rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const b = new Blob([out], { type: 'text/csv;charset=utf-8' }); const u = URL.createObjectURL(b);
+    const a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 1000);
+  }
+  function draw() { if (!S.from) return; heroImgs(); ({ home: drawHome, content: drawContent, followers: drawFollowers, ads: drawAds, naver: drawNaver, report: drawReport })[S.page](); }
 })();
 </script>
 </body>
